@@ -1,5 +1,10 @@
 package com.example
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import com.example.update.InAppUpdateController
+import com.example.update.InAppUpdateHost
+
 import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -31,11 +36,23 @@ import com.example.ui.tv.TvScreenSaverScreen
 import com.example.viewmodel.QuakeCastViewModel
 
 class MainActivity : ComponentActivity() {
+    private lateinit var inAppUpdateController: InAppUpdateController
+
+    private val inAppUpdateLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        inAppUpdateController.handleActivityResult(result.resultCode)
+    }
+
 
     private var viewModelRef: QuakeCastViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inAppUpdateController = InAppUpdateController(this).also {
+            it.attach(inAppUpdateLauncher)
+        }
+        inAppUpdateController.checkForUpdates(manual = false, autoLaunchFlow = true)
         enableEdgeToEdge()
 
         val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
@@ -44,6 +61,8 @@ class MainActivity : ComponentActivity() {
             || packageManager.hasSystemFeature("android.hardware.type.television")
 
         setContent {
+            InAppUpdateHost(controller = inAppUpdateController) {
+
             val viewModel: QuakeCastViewModel = viewModel()
             viewModelRef = viewModel
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -113,6 +132,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        
+            }
         }
     }
 
@@ -136,5 +157,25 @@ class MainActivity : ComponentActivity() {
             }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.resumeStalledUpdateIfNeeded()
+    }
+
+    override fun onStop() {
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onStop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onDestroy()
+        super.onDestroy()
     }
 }
